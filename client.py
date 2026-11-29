@@ -118,8 +118,21 @@ def main():
         return
 
     welcome_msg = client.recv(1024).decode('utf-8')
+    try:
+        mode = int(input('Choose what to do first:\n1. Login\n2. Register\n-< '))
+        if mode == 1:
+            mode = 'LOGIN'
+        elif mode == 2:
+            mode = 'REGISTER'
+        else:
+            print('Incorrect option!')
+            return
+    except ValueError:
+        print('Incorrect option!')
+        return
     auth_input = input(welcome_msg)
-    client.sendall(auth_input.encode('utf-8'))
+    finished_form = f'{mode} {auth_input}'
+    client.sendall(finished_form.encode('utf-8'))
 
     buffer = ""
     while "<END_OF_HISTORY>" not in buffer:

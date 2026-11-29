@@ -1,5 +1,6 @@
 import hashlib
 import json
+from re import U
 import socket
 import threading
 import time
@@ -270,37 +271,40 @@ def handle_client(client_socket, client_address):
     username = None
 
     try:
-        client_socket.sendall(f'\nWelcome to Saturn Chat! Enter [login password] to login/register.\n-< '.encode('utf-8'))
+        client_socket.sendall(f'\nWelcome to Saturn Chat! Enter [login password].\n-< '.encode('utf-8'))
 
         auth_data = client_socket.recv(1024).decode('utf-8').strip()
         if not auth_data:
             return
 
-        parts = auth_data.split(maxsplit=1)
+        parts = auth_data.split(maxsplit=2)
 
-        if len(parts) != 2:
+        if len(parts) != 3:
             client_socket.sendall('ERROR: Invalid format. Disconnecting...\n'.encode('utf-8'))
             return
 
-        user = parts[0]
-        password = parts[1]
+        mode = parts[0]
+        user = parts[1]
+        password = parts[2]
 
         # authorization checks
         with user_locks:
-            if not user in users:
-                users[user] = get_password_hash(password)
-                client_socket.sendall('SUCCESS: You have registered successfully.\n'.encode('utf-8'))
-
-                with open(database, 'w', encoding='utf-8') as file:
-                    json.dump(users, file, ensure_ascii=False, indent=4)
-            else:
-                user_hash = get_password_hash(password)
-                correct_hash = users[user]
-                if user_hash == correct_hash:
-                    client_socket.sendall('SUCCESS: You have logged in successfully.\n'.encode('utf-8'))
-                else:
+            if mode == 'LOGIN':
+                if user not in users or get_password_hash(password) != users[user]:
                     client_socket.sendall('ERROR: Login or password incorrect.\n'.encode('utf-8'))
                     return
+                client_socket.sendall('SUCCESS: You have logged in successfully.\n'.encode('utf-8'))
+            elif mode == 'REGISTER':
+                if user in users:
+                    client_socket.sendall('ERROR: User already exists.\n'.encode('utf-8'))
+                    return
+                users[user] = get_password_hash(password)
+                with open(database, 'w', encoding='utf-8') as file:
+                    json.dump(users, file, ensure_ascii=False, indent=4)
+                client_socket.sendall('SUCCESS: You have registered successfully.\n'.encode('utf-8'))
+            else:
+                client_socket.sendall('ERROR: Incorrect mode. Disconnecting...\n'.encode('utf-8'))
+                return
 
         username = user
 
