@@ -9,7 +9,12 @@ from pathlib import Path
 import socks
 from cryptography.fernet import Fernet
 
-ONION_FILE = Path(__file__).resolve().parent / 'onion.txt'
+if getattr(sys, 'frozen', False):
+    APP_DIR = Path(sys.executable).resolve().parent
+else:
+    APP_DIR = Path(__file__).resolve().parent
+
+ONION_FILE = APP_DIR/ 'onion.txt'
 SERVER_ONION = '' #your server onion adress
 PORT = 5731
 
