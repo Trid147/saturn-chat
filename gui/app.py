@@ -73,12 +73,15 @@ class SaturnGuiApp(ctk.CTk):
         ctk.set_appearance_mode('dark')
         ctk.set_default_color_theme('blue')
 
+        self.client: socket.socket | None = None
+
         self.title('Saturn Chat')
         self.geometry('760x500')
         self.minsize(600, 400)
 
         self.event_queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self._poll_job: str | None = None
+        self._reconnect_job: str | None = None
 
         self._build_ui()
         self.protocol('WM_DELETE_WINDOW', self._on_close)
@@ -347,12 +350,17 @@ class SaturnGuiApp(ctk.CTk):
                 event_type, payload = self.event_queue.get_nowait()
                 if event_type == 'conn_ok':
                     if not isinstance(payload, tuple): continue
+                    self._cancel_reconnect_job()
                     self.client, welcome_msg = payload
                     self.conn_label.configure(text='Connection to Saturn Chat via Tor network... Please, wait...')
                     self._show_auth_screen(welcome_msg)
                 elif event_type == 'conn_err':
+                    self.client = None
+                    self.status_label.configure(text='Status: Retry in 15s')
                     self.conn_label.configure(text=f'Could not connect to server: {payload}')
                     self.conn_advice.configure(text='Make sure you are connected to the Tor Network!')
+                    self._cancel_reconnect_job()
+                    self._reconnect_job = self.after(15000, lambda address=self.server_onion: self._on_onion_ready(address, save_file=False))
                 elif event_type == 'auth_result':
                     if not isinstance(payload, tuple): continue
                     auth_status = payload[0]
@@ -381,10 +389,21 @@ class SaturnGuiApp(ctk.CTk):
 
         self._poll_job = self.after(50, self._process_events)
 
+    def _cancel_reconnect_job(self) -> None:
+        if self._reconnect_job is not None:
+            self.after_cancel(self._reconnect_job)
+            self._reconnect_job = None
+
     def _on_close(self) -> None:
+        self._cancel_reconnect_job()
         if self._poll_job is not None:
             self.after_cancel(self._poll_job)
             self._poll_job = None
+        if self.client is not None:
+            try:
+                self.client.close()
+            except OSError:
+                pass
         self.destroy()
 
 if __name__ == '__main__':
