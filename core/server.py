@@ -273,40 +273,44 @@ def handle_client(client_socket, client_address):
     try:
         client_socket.sendall(f'\nWelcome to Saturn Chat! Enter [login password].\n-< '.encode('utf-8'))
 
-        auth_data = client_socket.recv(1024).decode('utf-8').strip()
-        if not auth_data:
-            return
-
-        parts = auth_data.split(maxsplit=2)
-
-        if len(parts) != 3:
-            client_socket.sendall('ERROR: Invalid format. Disconnecting...\n'.encode('utf-8'))
-            return
-
-        mode = parts[0]
-        user = parts[1]
-        password = parts[2]
-
-        # authorization checks
-        with user_locks:
-            if mode == 'LOGIN':
-                if user not in users or get_password_hash(password) != users[user]:
-                    client_socket.sendall('ERROR: Login or password incorrect.\n'.encode('utf-8'))
-                    return
-                client_socket.sendall('SUCCESS: You have logged in successfully.\n'.encode('utf-8'))
-            elif mode == 'REGISTER':
-                if user in users:
-                    client_socket.sendall('ERROR: User already exists.\n'.encode('utf-8'))
-                    return
-                users[user] = get_password_hash(password)
-                with open(database, 'w', encoding='utf-8') as file:
-                    json.dump(users, file, ensure_ascii=False, indent=4)
-                client_socket.sendall('SUCCESS: You have registered successfully.\n'.encode('utf-8'))
-            else:
-                client_socket.sendall('ERROR: Incorrect mode. Disconnecting...\n'.encode('utf-8'))
+        while True:
+            auth_data = client_socket.recv(1024).decode('utf-8').strip()
+            if not auth_data:
                 return
 
-        username = user
+            parts = auth_data.split(maxsplit=2)
+            if len(parts) != 3:
+                client_socket.sendall('ERROR: Invalid format. Disconnecting...\n'.encode('utf-8'))
+                continue
+
+            mode = parts[0]
+            user = parts[1]
+            password = parts[2]
+
+            # authorization checks
+            auth_ok = False
+            with user_locks:
+                if mode == 'LOGIN':
+                    if user not in users or get_password_hash(password) != users[user]:
+                        client_socket.sendall('ERROR: Login or password incorrect.\n'.encode('utf-8'))
+                    else:
+                        client_socket.sendall('SUCCESS: You have logged in successfully.\n'.encode('utf-8'))
+                        auth_ok = True
+                elif mode == 'REGISTER':
+                    if user in users:
+                        client_socket.sendall('ERROR: User already exists.\n'.encode('utf-8'))
+                    else:
+                        users[user] = get_password_hash(password)
+                        with open(database, 'w', encoding='utf-8') as file:
+                            json.dump(users, file, ensure_ascii=False, indent=4)
+                        client_socket.sendall('SUCCESS: You have registered successfully.\n'.encode('utf-8'))
+                        auth_ok = True
+                else:
+                    client_socket.sendall('ERROR: Incorrect mode.\n'.encode('utf-8'))
+
+            if auth_ok:
+                username = user
+                break
 
         current_room = user_locations.get(username)
 
@@ -393,7 +397,6 @@ def handle_client(client_socket, client_address):
             print(f'Client {username} disconnected.')
         else:
             print(f'Unauthenticated client {client_address} disconnected.')
-
 
 def start_server():
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
