@@ -1,6 +1,5 @@
 import hashlib
 import json
-from re import U
 import socket
 import threading
 import time
@@ -273,9 +272,17 @@ def handle_client(client_socket, client_address):
     try:
         client_socket.sendall(f'\nWelcome to Saturn Chat! Enter [login password].\n-< '.encode('utf-8'))
 
+        attempts = 0
+        max_attempts = 5
+
         while True:
             auth_data = client_socket.recv(1024).decode('utf-8').strip()
             if not auth_data:
+                return
+
+            attempts += 1
+            if attempts > max_attempts:
+                client_socket.sendall('ERROR: Too many attempts. Disconnecting...\n'.encode('utf-8'))
                 return
 
             parts = auth_data.split(maxsplit=2)
@@ -311,6 +318,9 @@ def handle_client(client_socket, client_address):
             if auth_ok:
                 username = user
                 break
+
+            print(f'[WARN] Failed {mode} attempt #{attempts} for user {user} from {client_address}.')
+            time.sleep(1.5)
 
         current_room = user_locations.get(username)
 

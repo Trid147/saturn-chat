@@ -1,22 +1,23 @@
-# 🪐 Saturn Chat (v1.4)
+# 🪐 Saturn Chat (v1.5)
 
-Saturn Chat is a production-grade, lightweight, multi-threaded, and hyper-anonymous console-based messenger built using Python's native `socket` and `threading` libraries. 
+Saturn Chat is a production-grade, lightweight, multi-threaded, and hyper-anonymous messenger built using Python's native `socket` and `threading` libraries. 
 
 Moving far beyond simple local networks, it now operates as a globally accessible darknet platform featuring mandatory **End-to-End Encryption (E2EE)** and **Tor Onion Hidden Services** integration. It enables secure, decentralized communication anywhere in the world without a public/static IP or port forwarding.
 
 ## 🔑 Key Features
 * **Multi-threaded Room Routing:** Smoothly handles multiple concurrent clients split across dynamic, password-protected chat rooms using Python's `threading` module and fine-grained `Lock` state synchronization.
-* **Pure End-to-End Encryption (E2EE):** All chat room messages are encrypted on the client side using the **AES-256 (Fernet)** symmetric encryption standard derived from room codes. The server only handles, broadcasts, and logs encrypted base64 byte streams, making host-side conversation spying mathematically impossible.
+* **Pure End-to-End Encryption (E2EE):** All chat room messages are encrypted on the client side using the **Fernet (AES-CBC + HMAC)** symmetric encryption standard derived from room codes. The server only handles, broadcasts, and logs encrypted base64 byte streams, making host-side conversation spying mathematically impossible.
 * **Socks5 Tor Routing (NAT Traversal):** Built-in support for global connections via Tor Onion Hidden Services (`.onion`), allowing the server to safely accept worldwide traffic from behind strict household firewalls and residential routers.
-* **On-the-Fly Dynamic Registry:** Accounts are stored in a volatile, secure in-memory dictionary. Shutting down the client app completely wipes the user registry, leaving zero digital footprints on the hard drive.
+* **On-the-Fly Dynamic Registry:** Sessions are stored in a volatile, secure in-memory dictionary. Shutting down the client app completely wipes the active user session, leaving zero digital footprints on the hard drive.
 * **Secure Cryptographic Hashing:** User passwords and room master keys are heavily protected using the native `SHA-256` hash function.
 * **Robust Packet Reassembly:** Features a smart data stream slicer (`.split('\n')`) on the client side to mitigate TCP packet concatenation bugs, ensuring persistent chat histories decrypt perfectly regardless of network latency.
 * **Anti-Overlapping Terminal UI:** Uses advanced ANSI escape codes (`\r\033[K`) to dynamically wipe the prompt line, ensuring incoming background packets never disrupt active user terminal inputs.
+* **Modern and stable Graphical UI:** Uses `CustomTkinter` for a stylish interface. Works with queue, threads and jobs without any freezes.
 
 ## 📦 Dependencies
 To run the latest version, clients must install the following Python packages:
 ```bash
-pip install cryptography PySocks
+pip install -r requirements.txt
 ```
 
 ---
@@ -63,6 +64,20 @@ Upon connecting, use single-line layouts to pass through state validations:
 * **Join Room (E2EE Active):** `/room join [name] [code]`
 * **Leave Room:** `/room leave [name]`
 * **Private Whisper:** `/w [username] [message]`
+
+---
+
+## 📷 Preview
+
+![Saturn-Chat](assets/server_address.png)
+
+![Saturn-Chat](assets/authorization.png)
+
+![Saturn-Chat](assets/chat.png)
+
+![Saturn-Chat](assets/room.png)
+
+![Saturn-Chat](assets/commands.png)
 
 ---
 

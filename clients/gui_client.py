@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
+import base64
+import hashlib
 import queue
 import socket
-import hashlib
-import base64
 import threading
-import customtkinter as ctk
 from pathlib import Path
 
+import customtkinter as ctk
 import socks
 from cryptography.fernet import Fernet
-from pathlib import Path
 
 ONION_FILE = Path(__file__).resolve().parent / 'onion.txt'
 SERVER_ONION = '' #your server onion adress
@@ -75,7 +74,7 @@ class SaturnGuiApp(ctk.CTk):
 
         self.client: socket.socket | None = None
 
-        self.title('Saturn Chat')
+        self.title('Saturn Chat 🪐')
         self.geometry('760x500')
         self.minsize(600, 400)
 

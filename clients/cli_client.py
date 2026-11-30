@@ -4,10 +4,10 @@ import hashlib
 import socket
 import sys
 import threading
+from pathlib import Path
 
 import socks
 from cryptography.fernet import Fernet
-from pathlib import Path
 
 ONION_FILE = Path(__file__).resolve().parent / 'onion.txt'
 SERVER_ONION = '' #your server onion adress
