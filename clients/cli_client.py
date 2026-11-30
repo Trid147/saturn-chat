@@ -4,10 +4,10 @@ import hashlib
 import socket
 import sys
 import threading
+from pathlib import Path
 
 import socks
 from cryptography.fernet import Fernet
-from pathlib import Path
 
 ONION_FILE = Path(__file__).resolve().parent / 'onion.txt'
 SERVER_ONION = '' #your server onion adress
@@ -130,26 +130,28 @@ def main():
     except ValueError:
         print('Incorrect option!')
         return
-    auth_input = input(welcome_msg)
-    finished_form = f'{mode} {auth_input}'
-    client.sendall(finished_form.encode('utf-8'))
+    while True:
+        auth_input = input(welcome_msg)
+        finished_form = f'{mode} {auth_input}'
+        client.sendall(finished_form.encode('utf-8'))
 
-    buffer = ""
-    while "<END_OF_HISTORY>" not in buffer:
-        chunk = client.recv(1024).decode('utf-8')
-        if not chunk:
+        buffer = ''
+        while '<END_OF_HISTORY>' not in buffer:
+            chunk = client.recv(1024).decode('utf-8')
+            if not chunk:
+                break
+            buffer += chunk
+            if buffer.startswith('ERROR:') and '\n' in buffer:
+                break
+
+        parts = buffer.split('\n', 1)
+        auth_status = parts[0]
+        print(auth_status)
+
+        if 'ERROR' not in auth_status:
             break
-        buffer += chunk
 
-    parts = buffer.split('\n', 1)
-    auth_status = parts[0]
-    print(auth_status)
-
-    if 'ERROR' in auth_status:
-        client.close()
-        return
-
-    rest_of_buffer = parts[1] if len(parts) > 1 else ""
+    rest_of_buffer = parts[1] if len(parts) > 1 else ''
 
     history_data = rest_of_buffer.replace('<END_OF_HISTORY>\n', '').replace('<END_OF_HISTORY>', '')
 
