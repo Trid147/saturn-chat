@@ -43,19 +43,14 @@ Fire up compose.yml:
    ```
 
 ### 2. Client Connection Mode
-Configure your target connection endpoints inside `client.py`:
+Download the latest version from `Releases` dependiog on your OS:
 
-#### Option A: Local Network Mode (Wi-Fi)
-Set `SERVER_IP` to your server's local address or write it into `onion.txt` and execute:
-```bash
-python3 client.py
-```
+- `saturn-chat-gui-linux` - Linux version with Graphical UI
+- `saturn-chat-cli-linux` - Linux version with Terminal UI
+- `saturn-chat-gui-windows.exe` - Windows version with Graphical UI
+- `saturn-chat-cli-windows.exe` - Windows version with Terminal UI
 
-#### Option B: Global Darknet Mode (Tor)
-Ensure **Tor Browser** or **AnonSurf** is running in the background to provide a local SOCKS5 proxy (port `9150` or `9050`), set your unique `.onion` address as the target host, and execute:
-```bash
-python3 client.py
-```
+Ensure Tor Browser or AnonSurf is running in the background to provide a local SOCKS5 proxy (port 9150 or 9050) and execute the installed file.
 
 ### 3. Authenticate & Command Set
 Upon connecting, use single-line layouts to pass through state validations:
