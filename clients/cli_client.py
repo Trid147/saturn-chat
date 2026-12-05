@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import base64
 import hashlib
+import os
 import socket
 import sys
 import threading
@@ -86,6 +87,9 @@ def check_and_decrypt(raw_text: str) -> str:
 
 def receive_messages(client_socket):
     '''thread which only accepts messages from the server'''
+    global current_room, current_crypto
+    buffer = ''
+
     while True:
         try:
             data = client_socket.recv(1024)
@@ -93,12 +97,27 @@ def receive_messages(client_socket):
                 print('\nDisconnected from the server.')
                 break
 
-            raw_message = data.decode('utf-8')
-            decrypted_message = check_and_decrypt(raw_message)
+            buffer += data.decode('utf-8', errors='replace')
 
-            sys.stdout.write(f'\r\033[K{decrypted_message}You: ')
-            sys.stdout.flush()
-        except:
+            while '\n' in buffer:
+                line, buffer = buffer.split('\n', 1)
+                clean_line = line.strip()
+                if not clean_line: continue
+
+                if clean_line == '<CLEAR_SCREEN>':
+                    os.system('cls' if os.name == 'nt' else 'clear')
+                    sys.stdout.write('You: ')
+                    sys.stdout.flush()
+                    continue
+                elif clean_line == '<LEAVE_ROOM>':
+                    current_room = None
+                    current_crypto = MAIN_CRYPTO
+                    continue
+
+                decrypted_message = check_and_decrypt(clean_line)
+                sys.stdout.write(f'\r\033[K{decrypted_message}You: ')
+                sys.stdout.flush()
+        except Exception:
             break
 
 def main():
@@ -106,7 +125,7 @@ def main():
 
     tor_port = get_tor_port()
 
-    socks.set_default_proxy(socks.SOCKS5, '127.0.0.1', tor_port)
+    # socks.set_default_proxy(socks.SOCKS5, '127.0.0.1', tor_port)
 
     server = resolve_server_onion(SERVER_ONION)
 

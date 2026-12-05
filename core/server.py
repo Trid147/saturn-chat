@@ -99,7 +99,7 @@ def process_command(client, username, command, args):
         online_string = ''.join(online_list)
         client.sendall(online_string.encode('utf-8'))
     elif command == '/clear':
-        client.sendall(b'\033[2J\033[H')
+        client.sendall('<CLEAR_SCREEN>\n'.encode('utf-8'))
     elif command == '/room':
         error_message = 'Wrong format. Usage: "/room create/delete/join/leave/setpass [room_name]"\n'
         if args:
@@ -226,6 +226,44 @@ def process_command(client, username, command, args):
                     client.sendall(error_message.encode('utf-8'))
         else:
             client.sendall(error_message.encode('utf-8'))
+    elif command == '/kick':
+        error_message = 'Wrong format. Usage: /kick [username] [room_name] [room_password]\n'
+        if len(args) == 3:
+            user = args[0]
+            room_name = args[1]
+            room_password = args[2]
+
+            with room_locks:
+                room = active_rooms.get(room_name)
+                if room:
+                    if room['password'] == get_password_hash(room_password):
+                        member_found = False
+                        for member in active_rooms[room_name]['members']:
+                            if member == user:
+                                member_found = True
+                                active_rooms[room_name]['members'].remove(user)
+                                with open(rooms, 'w', encoding='utf-8') as file:
+                                    json.dump(active_rooms, file, ensure_ascii=False, indent=4)
+                                with user_location_locks:
+                                    if user in user_locations:
+                                        del user_locations[user]
+                                client.sendall(f'User {user} kicked from room {room_name}.\n'.encode('utf-8'))
+                                target_socket = active_users.get(user)
+                                if target_socket:
+                                    payload = (
+                                        '<CLEAR_SCREEN>\n'
+                                        '<LEAVE_ROOM>\n'
+                                        f'You have been kicked from room {room_name}\n'
+                                    )
+                                    target_socket.sendall(payload.encode('utf-8'))
+                        if not member_found:
+                            client.sendall(f'User {user} is not in room.\n'.encode('utf-8'))
+                    else:
+                        client.sendall('Wrong room password.\n'.encode('utf-8'))
+                else:
+                    client.sendall(f'Room {room_name} not found.\n'.encode('utf-8'))
+        else:
+            client.sendall(error_message.encode('utf-8'))
     elif command == '/help':
         help_info = [
             '/w - send private message to user',
@@ -235,7 +273,8 @@ def process_command(client, username, command, args):
             '/online - show list of online users',
             '/clear - clear output',
             '/room - handle rooms',
-            '/help - show list of all commands'
+            '/help - show list of all commands',
+            '/kick - kick user from room'
         ]
         message = '\n'.join(help_info)
         client.sendall(message.encode('utf-8'))
@@ -254,6 +293,8 @@ def broadcast(message, sender_socket, room_name):
             if client != sender_socket:
                 try:
                     target_user = next((u for u, s in active_users.items() if s == client), None)
+                    if not message.endswith('\n'):
+                        message += '\n'
 
                     if not room_name:
                         if user_locations.get(target_user) is None:

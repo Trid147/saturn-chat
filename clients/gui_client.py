@@ -162,7 +162,7 @@ class SaturnGuiApp(ctk.CTk):
         self.status_label.configure(text=f'Status: Connecting ({address[:12]}...)')
 
         tor_port = get_tor_port()
-        socks.set_default_proxy(socks.SOCKS5, '127.0.0.1', tor_port)
+        # socks.set_default_proxy(socks.SOCKS5, '127.0.0.1', tor_port)
         socket.socket = socks.socksocket
         client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
@@ -329,24 +329,37 @@ class SaturnGuiApp(ctk.CTk):
 
     def _recv_worker(self) -> None:
         assert isinstance(self.client, socket.socket)
+        global current_room, current_crypto
+        buffer = ''
+
         while True:
             try:
                 data = self.client.recv(1024)
                 if not data:
                     self.event_queue.put(('status_lost', 'Disconnected'))
                     break
+                
+                buffer += data.decode('utf-8', errors='replace')
 
-                if data == b'\033[2J\033[H':
-                    self.event_queue.put(('clear_chat', ''))
-                    continue
+                while '\n' in buffer:
+                    line, buffer = buffer.split('\n', 1)
+                    clean_line = line.strip()
+                    if not clean_line: continue
 
-                raw_message = data.decode('utf-8', errors='replace')
-                decrypted_message = check_and_decrypt(raw_message)
+                    if clean_line == '<CLEAR_SCREEN>':
+                        self.event_queue.put(('clear_chat', ''))
+                        continue
+                    elif clean_line == '<LEAVE_ROOM>':
+                        current_room = None
+                        current_crypto = MAIN_CRYPTO
+                        self.event_queue.put(('page_title', 'Chat'))
+                        continue
 
-                for line in decrypted_message.splitlines():
-                    if line.strip():
-                        self.event_queue.put(('chat_message', line.strip()))
-            except:
+                    decrypted_message = check_and_decrypt(clean_line)
+                    for line in decrypted_message.splitlines():
+                        if line.strip():
+                            self.event_queue.put(('chat_message', line.strip()))
+            except Exception:
                 break
 
     def _process_events(self) -> None:
