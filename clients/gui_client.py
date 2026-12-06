@@ -38,6 +38,7 @@ MAIN_CRYPTO = make_crypto_object(MAIN_SECRET)
 
 current_room = None
 current_crypto = MAIN_CRYPTO
+pending_room_code = None
 
 def check_and_decrypt(raw_text: str) -> str:
     '''only gets crypted message and decrypts it'''
@@ -297,23 +298,15 @@ class SaturnGuiApp(ctk.CTk):
         self.message_entry.delete(0, 'end')
 
         def send_worker() -> None:
-            global current_room, current_crypto
+            global current_room, current_crypto, pending_room_code
             assert isinstance(self.client, socket.socket)
 
             if message.startswith('/room'):
                 parts = message.split()
                 if len(parts) >= 5 and parts[1] == 'create':
-                    current_room = parts[2]
-                    current_crypto = make_crypto_object(parts[3])
-                    self.event_queue.put(('page_title', f'Room {current_room}'))
+                    pending_room_code = parts[3]
                 elif len(parts) >= 4 and parts[1] == 'join':
-                    current_room = parts[2]
-                    current_crypto = make_crypto_object(parts[3])
-                    self.event_queue.put(('page_title', f'Room {current_room}'))
-                elif len(parts) >= 3 and parts[1] == 'leave':
-                    current_room = None
-                    current_crypto = MAIN_CRYPTO
-                    self.event_queue.put(('page_title', 'Chat'))
+                    pending_room_code = parts[3]
 
             try:
                 if not message.startswith('/') and current_crypto:
@@ -329,24 +322,45 @@ class SaturnGuiApp(ctk.CTk):
 
     def _recv_worker(self) -> None:
         assert isinstance(self.client, socket.socket)
+        global current_room, current_crypto, pending_room_code
+        buffer = ''
+
         while True:
             try:
                 data = self.client.recv(1024)
                 if not data:
                     self.event_queue.put(('status_lost', 'Disconnected'))
                     break
+                
+                buffer += data.decode('utf-8', errors='replace')
 
-                if data == b'\033[2J\033[H':
-                    self.event_queue.put(('clear_chat', ''))
-                    continue
+                while '\n' in buffer:
+                    line, buffer = buffer.split('\n', 1)
+                    clean_line = line.strip()
+                    if not clean_line: continue
 
-                raw_message = data.decode('utf-8', errors='replace')
-                decrypted_message = check_and_decrypt(raw_message)
+                    if clean_line == '<CLEAR_SCREEN>':
+                        self.event_queue.put(('clear_chat', ''))
+                        continue
+                    elif clean_line == '<LEAVE_ROOM>':
+                        current_room = None
+                        current_crypto = MAIN_CRYPTO
+                        self.event_queue.put(('page_title', 'Chat'))
+                        continue
+                    elif clean_line.startswith('<JOIN_ROOM> '):
+                        room_name = clean_line.split(' ', 1)[1]
+                        current_room = room_name
+                        if pending_room_code:
+                            current_crypto = make_crypto_object(pending_room_code)
+                            pending_room_code = None
+                        self.event_queue.put(('page_title', f'Room {current_room}'))
+                        continue
 
-                for line in decrypted_message.splitlines():
-                    if line.strip():
-                        self.event_queue.put(('chat_message', line.strip()))
-            except:
+                    decrypted_message = check_and_decrypt(clean_line)
+                    for line in decrypted_message.splitlines():
+                        if line.strip():
+                            self.event_queue.put(('chat_message', line.strip()))
+            except Exception:
                 break
 
     def _process_events(self) -> None:

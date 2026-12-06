@@ -1,10 +1,10 @@
-# 🪐 Saturn Chat (v1.5)
+# 🪐 Saturn Chat (v1.5.1)
 
-Saturn Chat is a production-grade, lightweight, multi-threaded, and hyper-anonymous messenger built using Python's native `socket` and `threading` libraries. 
+Saturn Chat is a lightweight messenger with an emphasis on privacy    built using Python's native `socket` and `threading` libraries. 
 
 Moving far beyond simple local networks, it now operates as a globally accessible darknet platform featuring mandatory **End-to-End Encryption (E2EE)** and **Tor Onion Hidden Services** integration. It enables secure, decentralized communication anywhere in the world without a public/static IP or port forwarding.
 
-## 🔑 Key Features
+## Key Features
 * **Multi-threaded Room Routing:** Smoothly handles multiple concurrent clients split across dynamic, password-protected chat rooms using Python's `threading` module and fine-grained `Lock` state synchronization.
 * **Pure End-to-End Encryption (E2EE):** All chat room messages are encrypted on the client side using the **Fernet (AES-CBC + HMAC)** symmetric encryption standard derived from room codes. The server only handles, broadcasts, and logs encrypted base64 byte streams, making host-side conversation spying mathematically impossible.
 * **Socks5 Tor Routing (NAT Traversal):** Built-in support for global connections via Tor Onion Hidden Services (`.onion`), allowing the server to safely accept worldwide traffic from behind strict household firewalls and residential routers.
@@ -14,7 +14,7 @@ Moving far beyond simple local networks, it now operates as a globally accessibl
 * **Anti-Overlapping Terminal UI:** Uses advanced ANSI escape codes (`\r\033[K`) to dynamically wipe the prompt line, ensuring incoming background packets never disrupt active user terminal inputs.
 * **Modern and stable Graphical UI:** Uses `CustomTkinter` for a stylish interface. Works with queue, threads and jobs without any freezes.
 
-## 📦 Dependencies
+## Dependencies
 To run the latest version, clients must install the following Python packages:
 ```bash
 pip install -r requirements.txt
@@ -22,7 +22,7 @@ pip install -r requirements.txt
 
 ---
 
-## 🛠️ Installation & Usage
+## Installation & Usage
 
 ### 1. Host Server Configuration
 Fire up compose.yml:
@@ -62,7 +62,7 @@ Upon connecting, use single-line layouts to pass through state validations:
 
 ---
 
-## 📷 Preview
+## Preview
 
 ![Saturn-Chat](assets/server_address.png)
 
@@ -77,5 +77,5 @@ Upon connecting, use single-line layouts to pass through state validations:
 ---
 
 
-## 📄 License
-This project is licensed under the MIT License - see the main repository for details.
+## License
+[MIT](LICENSE)

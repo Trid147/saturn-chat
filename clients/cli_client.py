@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 import base64
 import hashlib
+import os
 import socket
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -51,6 +53,7 @@ MAIN_CRYPTO = make_crypto_object(MAIN_SECRET)
 
 current_room = None
 current_crypto = MAIN_CRYPTO
+pending_room_code = None
 
 def check_and_decrypt(raw_text: str) -> str:
     '''only gets crypted message and decrypts it'''
@@ -86,6 +89,9 @@ def check_and_decrypt(raw_text: str) -> str:
 
 def receive_messages(client_socket):
     '''thread which only accepts messages from the server'''
+    global current_room, current_crypto, pending_room_code
+    buffer = ''
+
     while True:
         try:
             data = client_socket.recv(1024)
@@ -93,16 +99,38 @@ def receive_messages(client_socket):
                 print('\nDisconnected from the server.')
                 break
 
-            raw_message = data.decode('utf-8')
-            decrypted_message = check_and_decrypt(raw_message)
+            buffer += data.decode('utf-8', errors='replace')
 
-            sys.stdout.write(f'\r\033[K{decrypted_message}You: ')
-            sys.stdout.flush()
-        except:
+            while '\n' in buffer:
+                line, buffer = buffer.split('\n', 1)
+                clean_line = line.strip()
+                if not clean_line: continue
+
+                if clean_line == '<CLEAR_SCREEN>':
+                    subprocess.run(['cls' if os.name == 'nt' else 'clear'], check=False)
+                    sys.stdout.write('You: ')
+                    sys.stdout.flush()
+                    continue
+                elif clean_line == '<LEAVE_ROOM>':
+                    current_room = None
+                    current_crypto = MAIN_CRYPTO
+                    continue
+                elif clean_line.startswith('<JOIN_ROOM> '):
+                    room_name = clean_line.split(' ', 1)[1]
+                    current_room = room_name
+                    if pending_room_code:
+                        current_crypto = make_crypto_object(pending_room_code)
+                        pending_room_code = None
+                    continue
+
+                decrypted_message = check_and_decrypt(clean_line)
+                sys.stdout.write(f'\r\033[K{decrypted_message}You: ')
+                sys.stdout.flush()
+        except Exception:
             break
 
 def main():
-    global current_room, current_crypto
+    global current_room, current_crypto, pending_room_code
 
     tor_port = get_tor_port()
 
@@ -176,14 +204,9 @@ def main():
             if message.startswith('/room'):
                 parts = message.split()
                 if len(parts) >= 5 and parts[1] == 'create':
-                    current_room = parts[2]
-                    current_crypto = make_crypto_object(parts[3])
+                    pending_room_code = parts[3]
                 elif len(parts) >= 4 and parts[1] == 'join':
-                    current_room = parts[2]
-                    current_crypto = make_crypto_object(parts[3])
-                elif len(parts) >= 3 and parts[1] == 'leave':
-                    current_room = None
-                    current_crypto = MAIN_CRYPTO
+                    pending_room_code = parts[3]
 
             if not message.startswith('/') and current_crypto:
                 encrypted_text = current_crypto.encrypt(message.encode('utf-8'))
