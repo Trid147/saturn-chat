@@ -114,12 +114,17 @@ def process_command(client, username, command, args):
                         client.sendall(error_message.encode('utf-8'))
                         return
                     
-                    active_rooms[room_name] = {'code': get_password_hash(room_code), 'password': get_password_hash(room_password), 'members': [username]}
-                    with open(rooms, 'w', encoding='utf-8') as file:
-                        json.dump(active_rooms, file, ensure_ascii=False, indent=4)
-                    with user_location_locks:
-                        user_locations[username] = room_name
-                    client.sendall(f'Room {room_name} successfully created.\n'.encode('utf-8'))
+                    if room_name not in active_rooms:
+                        active_rooms[room_name] = {'code': get_password_hash(room_code), 'password': get_password_hash(room_password), 'members': [username], 'banned': []}
+                        with open(rooms, 'w', encoding='utf-8') as file:
+                            json.dump(active_rooms, file, ensure_ascii=False, indent=4)
+                        with user_location_locks:
+                            user_locations[username] = room_name
+                        client.sendall(f'<CLEAR_SCREEN>\n'.encode('utf-8'))
+                        client.sendall(f'<JOIN_ROOM> {room_name}\n'.encode('utf-8'))
+                        client.sendall(f'Room {room_name} successfully created.\n'.encode('utf-8'))
+                    else:
+                        client.sendall(f'Room {room_name} already exists!\n'.encode('utf-8'))
                 elif subcommand == 'delete':
                     room_name = args[1] if len(args) > 1 else None
                     room_password = args[2] if len(args) > 2 else None
@@ -127,6 +132,11 @@ def process_command(client, username, command, args):
                     if not room_name or not room_password:
                         client.sendall(error_message.encode('utf-8'))
                         return
+
+                    for member in active_rooms[room_name]['members']:
+                        if member == username:
+                            client.sendall('You can not delete a room in which you are.\n'.encode('utf-8'))
+                            return
                     
                     room = active_rooms.get(room_name)
                     if room:
@@ -158,24 +168,29 @@ def process_command(client, username, command, args):
                     room = active_rooms.get(room_name)
                     if room:
                         if room['code'] == get_password_hash(room_code):
-                            active_rooms[room_name]['members'].append(username)
-                            with open(rooms, 'w', encoding='utf-8') as file:
-                                json.dump(active_rooms, file, ensure_ascii=False, indent=4)
-                            with user_location_locks:
-                                user_locations[username] = room_name
-                            client.sendall(f'You successfully joined {room_name} room.\n'.encode('utf-8'))
+                            if not username in room['banned']:
+                                active_rooms[room_name]['members'].append(username)
+                                with open(rooms, 'w', encoding='utf-8') as file:
+                                    json.dump(active_rooms, file, ensure_ascii=False, indent=4)
+                                with user_location_locks:
+                                    user_locations[username] = room_name
+                                client.sendall(f'<CLEAR_SCREEN>\n'.encode('utf-8'))
+                                client.sendall(f'<JOIN_ROOM> {room_name}\n'.encode('utf-8'))
+                                client.sendall(f'You successfully joined {room_name} room.\n'.encode('utf-8'))
 
-                            history_file = room_histories_dir / f'room_history_{room_name}.jsonl'
-                            if history_file.exists():
-                                with history_lock:
-                                    with open(history_file, 'r', encoding='utf-8') as hist_file:
-                                        for line in hist_file:
-                                            if line.strip():
-                                                try:
-                                                    original_message = json.loads(line.strip())
-                                                    client.sendall(f"{original_message}\n".encode('utf-8'))
-                                                except Exception:
-                                                    client.sendall(f"{line.strip()}\n".encode('utf-8'))
+                                history_file = room_histories_dir / f'room_history_{room_name}.jsonl'
+                                if history_file.exists():
+                                    with history_lock:
+                                        with open(history_file, 'r', encoding='utf-8') as hist_file:
+                                            for line in hist_file:
+                                                if line.strip():
+                                                    try:
+                                                        original_message = json.loads(line.strip())
+                                                        client.sendall(f"{original_message}\n".encode('utf-8'))
+                                                    except Exception:
+                                                        client.sendall(f"{line.strip()}\n".encode('utf-8'))
+                            else:
+                                client.sendall(f'Sorry, you are banned in this room.\n'.encode('utf-8'))
                         else:
                             client.sendall('Wrong room code.\n'.encode('utf-8')) 
                     else:
@@ -197,6 +212,17 @@ def process_command(client, username, command, args):
                                 with user_location_locks:
                                     if username in user_locations:
                                         del user_locations[username]
+                                client.sendall(f'<CLEAR_SCREEN>\n'.encode('utf-8'))
+                                client.sendall(f'<LEAVE_ROOM>\n'.encode('utf-8'))
+
+                                with history_lock:
+                                    with open(messages_history, 'r', encoding='utf-8') as file:
+                                        clean_lines = [line.strip().replace('"', '') for line in file if line.strip()]
+
+                                if clean_lines:
+                                    for line in clean_lines:
+                                        client.sendall(f'{line}\n'.encode('utf-8'))
+
                                 client.sendall(f'You successfully left {room_name} room.\n'.encode('utf-8'))
                     else:
                         client.sendall(f'Room with name: {room_name} not found.\n'.encode('utf-8'))
@@ -242,13 +268,17 @@ def process_command(client, username, command, args):
                             if member == user:
                                 member_found = True
                                 active_rooms[room_name]['members'].remove(user)
+
                                 with open(rooms, 'w', encoding='utf-8') as file:
                                     json.dump(active_rooms, file, ensure_ascii=False, indent=4)
+
                                 with user_location_locks:
                                     if user in user_locations:
                                         del user_locations[user]
+
                                 client.sendall(f'User {user} kicked from room {room_name}.\n'.encode('utf-8'))
                                 target_socket = active_users.get(user)
+                                
                                 if target_socket:
                                     payload = (
                                         '<CLEAR_SCREEN>\n'
@@ -256,8 +286,69 @@ def process_command(client, username, command, args):
                                         f'You have been kicked from room {room_name}\n'
                                     )
                                     target_socket.sendall(payload.encode('utf-8'))
+
                         if not member_found:
                             client.sendall(f'User {user} is not in room.\n'.encode('utf-8'))
+                    else:
+                        client.sendall('Wrong room password.\n'.encode('utf-8'))
+                else:
+                    client.sendall(f'Room {room_name} not found.\n'.encode('utf-8'))
+        else:
+            client.sendall(error_message.encode('utf-8'))
+    elif command == '/ban':
+        error_message = 'Wrong format. Usage: /ban [username] [room_name] [room_password]\n'
+        if len(args) == 3:
+            user = args[0]
+            room_name = args[1]
+            room_password = args[2]
+
+            with room_locks:
+                room = active_rooms.get(room_name)
+                if room:
+                    if room['password'] == get_password_hash(room_password):
+                        active_rooms[room_name]['banned'].append(user)
+
+                        member_found = False
+                        for member in active_rooms[room_name]['members']:
+                            if member == user:
+                                member_found = True
+                                active_rooms[room_name]['members'].remove(user)
+
+                                with user_location_locks:
+                                    if user in user_locations:
+                                        del user_locations[user]
+
+                                target_socket = active_users.get(user)
+                                if target_socket:
+                                    payload = (
+                                        '<CLEAR_SCREEN>\n'
+                                        '<LEAVE_ROOM>\n'
+                                        f'You have been banned in room {room_name}\n'
+                                    )
+                                    target_socket.sendall(payload.encode('utf-8'))
+
+                        with open(rooms, 'w', encoding='utf-8') as file:
+                            json.dump(active_rooms, file, ensure_ascii=False, indent=4)
+                        client.sendall(f'User {user} banned in room {room_name}.\n'.encode('utf-8'))
+                    else:
+                        client.sendall('Wrong room password.\n'.encode('utf-8'))
+                else:
+                    client.sendall(f'Room {room_name} not found.\n'.encode('utf-8'))
+        else:
+            client.sendall(error_message.encode('utf-8'))
+    elif command == '/unban':
+        error_message = 'Wrong format. Usage: /unban [username] [room_name] [room_password]\n'
+        if len(args) == 3:
+            user = args[0]
+            room_name = args[1]
+            room_password = args[2]
+
+            with room_locks:
+                room = active_rooms.get(room_name)
+                if room:
+                    if room['password'] == get_password_hash(room_password):
+                        active_rooms[room_name]['banned'].remove(user)
+                        client.sendall(f'User {user} unbanned in room {room_name}\n'.encode('utf-8'))
                     else:
                         client.sendall('Wrong room password.\n'.encode('utf-8'))
                 else:
@@ -274,7 +365,9 @@ def process_command(client, username, command, args):
             '/clear - clear output',
             '/room - handle rooms',
             '/help - show list of all commands',
-            '/kick - kick user from room'
+            '/kick - kick user from room',
+            '/ban - ban user in room',
+            '/unban - unban user in room'
         ]
         message = '\n'.join(help_info)
         client.sendall(message.encode('utf-8'))
@@ -384,7 +477,7 @@ def handle_client(client_socket, client_address):
         broadcast(f'Client {username} joined the chat.', client_socket, current_room)
         print(f'Client {username} connected.')
 
-        # main chat cycle
+        # main chat loop
         while True:
             data = client_socket.recv(1024)
 
