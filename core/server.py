@@ -355,6 +355,21 @@ def process_command(client, username, command, args):
                     client.sendall(f'Room {room_name} not found.\n'.encode('utf-8'))
         else:
             client.sendall(error_message.encode('utf-8'))
+    elif command == '/here':
+        room = None
+        for active_room in active_rooms.values():
+            if username in active_room['members']:
+                room = active_room
+                break
+        
+        if room:
+            online_list = ['Room users online:\n']
+            for user in room['members']:
+                online_list.append(f'{user}\n')
+            online_string = ''.join(online_list)
+            client.sendall(online_string.encode('utf-8'))
+        else:
+            client.sendall('You are not in any room.'.encode('utf-8'))
     elif command == '/help':
         help_info = [
             '/w - send private message to user',
@@ -367,7 +382,8 @@ def process_command(client, username, command, args):
             '/help - show list of all commands',
             '/kick - kick user from room',
             '/ban - ban user in room',
-            '/unban - unban user in room'
+            '/unban - unban user in room',
+            '/here - list of all members in room'
         ]
         message = '\n'.join(help_info)
         client.sendall(message.encode('utf-8'))
