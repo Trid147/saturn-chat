@@ -1,4 +1,3 @@
-import hashlib
 import json
 import socket
 import threading
@@ -6,8 +5,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
+
 HOST = ''
 PORT = 5731
+
+ph = PasswordHasher()
 
 # file system
 server_dir = Path(__file__).parent
@@ -76,9 +80,9 @@ def process_command(client, username, command, args):
             old_password = args[0]
             new_password = args[1]
 
-            if get_password_hash(old_password) == users.get(username):
+            if verify_password(users[username], old_password):
                 with user_locks:
-                    users[username] = get_password_hash(new_password)
+                    users[username] = hash_password(new_password)
                     with open(database, 'w', encoding='utf-8') as file:
                         json.dump(users, file, ensure_ascii=False, indent=4)
                 client.sendall('Password changed successfully.\n'.encode('utf-8'))
@@ -115,7 +119,7 @@ def process_command(client, username, command, args):
                         return
                     
                     if room_name not in active_rooms:
-                        active_rooms[room_name] = {'code': get_password_hash(room_code), 'password': get_password_hash(room_password), 'members': [username], 'banned': []}
+                        active_rooms[room_name] = {'code': hash_password(room_code), 'password': hash_password(room_password), 'members': [username], 'banned': []}
                         with open(rooms, 'w', encoding='utf-8') as file:
                             json.dump(active_rooms, file, ensure_ascii=False, indent=4)
                         with user_location_locks:
@@ -133,14 +137,14 @@ def process_command(client, username, command, args):
                         client.sendall(error_message.encode('utf-8'))
                         return
 
-                    for member in active_rooms[room_name]['members']:
-                        if member == username:
-                            client.sendall('You can not delete a room in which you are.\n'.encode('utf-8'))
-                            return
-                    
                     room = active_rooms.get(room_name)
                     if room:
-                        if room['password'] == get_password_hash(room_password):
+                        for member in active_rooms[room_name]['members']:
+                            if member == username:
+                                client.sendall('You can not delete a room in which you are.\n'.encode('utf-8'))
+                                return
+                    
+                        if verify_password(room['password'], room_password):
                             del active_rooms[room_name]
                             with open(rooms, 'w', encoding='utf-8') as file:
                                 json.dump(active_rooms, file, ensure_ascii=False, indent=4)
@@ -167,7 +171,7 @@ def process_command(client, username, command, args):
                     
                     room = active_rooms.get(room_name)
                     if room:
-                        if room['code'] == get_password_hash(room_code):
+                        if verify_password(room['code'], room_code):
                             if not username in room['banned']:
                                 active_rooms[room_name]['members'].append(username)
                                 with open(rooms, 'w', encoding='utf-8') as file:
@@ -237,8 +241,8 @@ def process_command(client, username, command, args):
 
                     room = active_rooms.get(room_name)
                     if room:
-                        if room['password'] == get_password_hash(room_password):
-                            active_rooms[room_name]['password'] = get_password_hash(new_password)
+                        if verify_password(room['password'], room_password):
+                            active_rooms[room_name]['password'] = hash_password(new_password)
                             
                             with open(rooms, 'w', encoding='utf-8') as file:
                                 json.dump(active_rooms, file, ensure_ascii=False, indent=4)
@@ -262,7 +266,7 @@ def process_command(client, username, command, args):
             with room_locks:
                 room = active_rooms.get(room_name)
                 if room:
-                    if room['password'] == get_password_hash(room_password):
+                    if verify_password(room['password'], room_password):
                         member_found = False
                         for member in active_rooms[room_name]['members']:
                             if member == user:
@@ -305,7 +309,7 @@ def process_command(client, username, command, args):
             with room_locks:
                 room = active_rooms.get(room_name)
                 if room:
-                    if room['password'] == get_password_hash(room_password):
+                    if verify_password(room['password'], room_password):
                         active_rooms[room_name]['banned'].append(user)
 
                         member_found = False
@@ -346,9 +350,14 @@ def process_command(client, username, command, args):
             with room_locks:
                 room = active_rooms.get(room_name)
                 if room:
-                    if room['password'] == get_password_hash(room_password):
-                        active_rooms[room_name]['banned'].remove(user)
-                        client.sendall(f'User {user} unbanned in room {room_name}\n'.encode('utf-8'))
+                    if verify_password(room['password'], room_password):
+                        if user in active_rooms[room_name]['banned']:
+                            active_rooms[room_name]['banned'].remove(user)
+                            with open(rooms, "w", encoding="utf-8") as file:
+                                json.dump(active_rooms, file, ensure_ascii=False, indent=4)
+                            client.sendall(f'User {user} unbanned in room {room_name}\n'.encode('utf-8'))
+                        else:
+                            client.sendall(f'User {user} is not banned in room {room_name}.\n'.encode('utf-8'))
                     else:
                         client.sendall('Wrong room password.\n'.encode('utf-8'))
                 else:
@@ -391,9 +400,16 @@ def process_command(client, username, command, args):
         client.sendall(f'"{command}" is not a valid command.\n'.encode('utf-8'))
 
 
-def get_password_hash(password):
+def hash_password(password):
     '''hashing password for total security of database'''
-    return hashlib.sha256(password.encode('utf-8')).hexdigest()
+    return ph.hash(password)
+
+def verify_password(stored_hash: str, password: str) -> bool:
+    '''verify a hash and a password'''
+    try:
+        return ph.verify(stored_hash, password)
+    except (VerifyMismatchError, InvalidHashError):
+        return False
 
 def broadcast(message, sender_socket, room_name):
     '''function sends the message everyone besides the sender'''
@@ -448,7 +464,7 @@ def handle_client(client_socket, client_address):
             auth_ok = False
             with user_locks:
                 if mode == 'LOGIN':
-                    if user not in users or get_password_hash(password) != users[user]:
+                    if user not in users or not verify_password(users[user], password):
                         client_socket.sendall('ERROR: Login or password incorrect.\n'.encode('utf-8'))
                     else:
                         client_socket.sendall('SUCCESS: You have logged in successfully.\n'.encode('utf-8'))
@@ -457,7 +473,7 @@ def handle_client(client_socket, client_address):
                     if user in users:
                         client_socket.sendall('ERROR: User already exists.\n'.encode('utf-8'))
                     else:
-                        users[user] = get_password_hash(password)
+                        users[user] = hash_password(password)
                         with open(database, 'w', encoding='utf-8') as file:
                             json.dump(users, file, ensure_ascii=False, indent=4)
                         client_socket.sendall('SUCCESS: You have registered successfully.\n'.encode('utf-8'))
